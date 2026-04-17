@@ -20,16 +20,25 @@ export async function createZeroCluster(): Promise<ClusterInfo> {
   }
   const data = await res.json();
   const conn = data.instance.connection;
+  const claimUrl: string | undefined = data.instance.claimInfo?.claimUrl;
   const info: ClusterInfo = {
     host: conn.host,
     port: conn.port,
     username: conn.username,
     password: conn.password,
   };
-  // Save to .env for web app to reuse
-  const env = `TIDB_HOST=${info.host}\nTIDB_PORT=${info.port}\nTIDB_USER=${info.username}\nTIDB_PASSWORD=${info.password}\n`;
-  fs.writeFileSync(ENV_PATH, env);
+  // Save to .env for web app to reuse. claimUrl is not used by the web,
+  // but is preserved so the user can claim the ephemeral cluster later.
+  const lines = [
+    `TIDB_HOST=${info.host}`,
+    `TIDB_PORT=${info.port}`,
+    `TIDB_USER=${info.username}`,
+    `TIDB_PASSWORD=${info.password}`,
+  ];
+  if (claimUrl) lines.push(`TIDB_CLAIM_URL=${claimUrl}`);
+  fs.writeFileSync(ENV_PATH, lines.join("\n") + "\n");
   console.log("Cluster info saved to .env");
+  if (claimUrl) console.log(`Claim URL: ${claimUrl}`);
   return info;
 }
 

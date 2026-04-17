@@ -61,7 +61,7 @@ async function main() {
 
     // Small batch size because each insert triggers auto-embedding via TiDB Cloud Inference.
     console.log("Inserting reviews (batch of 5)...");
-    const BATCH = 5;
+    const BATCH = 100;
     for (let i = 0; i < reviews.length; i += BATCH) {
       const batch = reviews.slice(i, i + BATCH);
       const placeholders = batch.map(() => "(?)").join(", ");

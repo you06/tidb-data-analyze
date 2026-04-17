@@ -1,0 +1,21 @@
+{
+  "name": "tidb-data-analyze",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "tsx src/prepare.ts",
+    "web": "tsx src/server.ts",
+    "tidb": "set -a && . ./.env && set +a && mysql --host $TIDB_HOST -P $TIDB_PORT -u $TIDB_USER -p$TIDB_PASSWORD -D test"
+  },
+  "dependencies": {
+    "express": "^4.21.0",
+    "mysql2": "^3.11.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>キャラクター評価分析</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: 'Helvetica Neue', Arial, 'Hiragino Sans', sans-serif; background: #f5f5f7; color: #1d1d1f; }
+
+    header {
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white; padding: 24px 32px; text-align: center;
+    }
+    header h1 { font-size: 24px; font-weight: 600; }
+    header p { font-size: 14px; opacity: 0.85; margin-top: 4px; }
+
+    .tabs {
+      display: flex; justify-content: center; gap: 8px;
+      padding: 16px; background: white; border-bottom: 1px solid #e5e5e5;
+    }
+    .tab-btn {
+      padding: 8px 24px; border: 1px solid #d1d1d6; border-radius: 20px;
+      background: white; cursor: pointer; font-size: 14px; transition: all 0.2s;
+    }
+    .tab-btn.active { background: #667eea; color: white; border-color: #667eea; }
+    .tab-btn:hover:not(.active) { background: #f0f0f5; }
+
+    .panel { display: none; max-width: 960px; margin: 24px auto; padding: 0 16px; }
+    .panel.active { display: block; }
+
+    .card {
+      background: white; border-radius: 12px; padding: 24px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08); margin-bottom: 20px;
+    }
+    .card h2 { font-size: 18px; margin-bottom: 16px; color: #333; }
+
+    .attr-selector {
+      display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap;
+    }
+    .attr-btn {
+      padding: 6px 16px; border: 1px solid #d1d1d6; border-radius: 16px;
+      background: white; cursor: pointer; font-size: 13px; transition: all 0.2s;
+    }
+    .attr-btn.active { background: #764ba2; color: white; border-color: #764ba2; }
+
+    .search-bar {
+      display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+    }
+    .search-bar input {
+      flex: 1; min-width: 200px; padding: 10px 16px; border: 1px solid #d1d1d6;
+      border-radius: 8px; font-size: 14px; outline: none;
+    }
+    .search-bar input:focus { border-color: #667eea; box-shadow: 0 0 0 3px rgba(102,126,234,0.15); }
+
+    .mode-selector { display: flex; gap: 4px; }
+    .mode-btn {
+      padding: 8px 16px; border: 1px solid #d1d1d6; background: white;
+      cursor: pointer; font-size: 13px; transition: all 0.2s;
+    }
+    .mode-btn:first-child { border-radius: 8px 0 0 8px; }
+    .mode-btn:last-child { border-radius: 0 8px 8px 0; }
+    .mode-btn.active { background: #667eea; color: white; border-color: #667eea; }
+
+    .search-btn {
+      padding: 10px 24px; background: #667eea; color: white; border: none;
+      border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500;
+    }
+    .search-btn:hover { background: #5a6fd6; }
+
+    .results { margin-top: 16px; }
+    .result-item {
+      padding: 12px 16px; border-bottom: 1px solid #f0f0f5;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .result-item:last-child { border-bottom: none; }
+    .result-content { flex: 1; font-size: 14px; line-height: 1.5; }
+    .result-score {
+      margin-left: 16px; font-size: 12px; color: #86868b;
+      white-space: nowrap;
+    }
+
+    .loading { text-align: center; color: #86868b; padding: 32px; font-size: 14px; }
+    .empty { text-align: center; color: #86868b; padding: 32px; font-size: 14px; }
+
+    .chart-container { position: relative; height: 360px; }
+
+    .char-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 16px;
+    }
+    .char-card { perspective: 1000px; }
+    .char-card-inner {
+      position: relative;
+      transition: transform 0.6s;
+      transform-style: preserve-3d;
+    }
+    .char-card:hover .char-card-inner { transform: rotateY(180deg); }
+    .char-card-front, .char-card-back {
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+    }
+    .char-card-front { background: white; }
+    .char-card-back {
+      position: absolute; inset: 0;
+      transform: rotateY(180deg);
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      color: white;
+      padding: 18px 16px;
+      display: flex; flex-direction: column;
+    }
+    .char-image {
+      width: 100%; aspect-ratio: 3/4; object-fit: cover;
+      display: block; background: #f0f0f5;
+    }
+    .char-info { padding: 12px 14px; }
+    .char-name { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: #1d1d1f; }
+    .char-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+    .char-tag {
+      font-size: 11px; padding: 2px 8px; border-radius: 10px;
+      background: #f0f0f5; color: #555;
+    }
+    #panel-ranking { max-width: 1200px; }
+    .ranking-layout {
+      display: flex; flex-direction: column; gap: 20px;
+    }
+    .ranking-row {
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+    .ranking-sidebar { min-height: 1px; }
+    .sidebar-chars {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+      gap: 10px;
+    }
+    .sidebar-char-card {
+      background: white; border-radius: 10px; overflow: hidden;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      animation: pop-in 0.25s ease-out;
+    }
+    @keyframes pop-in {
+      from { opacity: 0; transform: scale(0.9); }
+      to { opacity: 1; transform: scale(1); }
+    }
+    .sidebar-char-img {
+      width: 100%; aspect-ratio: 3/4; object-fit: cover;
+      display: block; background: #f0f0f5;
+    }
+    .sidebar-char-name {
+      padding: 6px 8px; font-size: 12px; font-weight: 600;
+      text-align: center; color: #1d1d1f;
+    }
+    @media (max-width: 768px) {
+      .ranking-row { grid-template-columns: 1fr; }
+    }
+    .back-header {
+      font-size: 16px; font-weight: 700; margin-bottom: 10px;
+      padding-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.25);
+    }
+    .stats-list {
+      flex: 1; display: flex; flex-direction: column;
+      justify-content: space-around; gap: 2px;
+    }
+    .stat-row {
+      display: flex; justify-content: space-between; align-items: baseline;
+      font-size: 12px;
+    }
+    .stat-label { opacity: 0.9; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 65%; }
+    .stat-value { font-size: 14px; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>キャラクター評価分析</h1>
+    <p>TiDB Full-Text Search / Vector Search / Hybrid Search</p>
+  </header>
+
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="characters">キャラクター</button>
+    <button class="tab-btn" data-tab="ranking">ランキング</button>
+    <button class="tab-btn" data-tab="search">検索</button>
+  </div>
+
+  <!-- Characters Panel -->
+  <div class="panel active" id="panel-characters">
+    <div class="card">
+      <h2>キャラクター一覧</h2>
+      <div class="char-grid" id="charGrid">
+        <div class="loading">読み込み中...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Ranking Panel -->
+  <div class="panel" id="panel-ranking">
+    <div class="ranking-layout">
+      <div class="ranking-row">
+        <div class="ranking-sidebar" id="sidebarChar"></div>
+        <div class="card">
+          <h2>キャラクター別 評価数ランキング</h2>
+          <div class="chart-container"><canvas id="charChart"></canvas></div>
+        </div>
+      </div>
+      <div class="ranking-row">
+        <div class="ranking-sidebar" id="sidebarAttr"></div>
+        <div class="card">
+          <h2>属性別 言及数ランキング</h2>
+          <div class="attr-selector">
+            <button class="attr-btn active" data-attr="color">カラー</button>
+            <button class="attr-btn" data-attr="height">身長</button>
+            <button class="attr-btn" data-attr="personality">性格</button>
+            <button class="attr-btn" data-attr="hairstyle">髪型</button>
+          </div>
+          <div class="chart-container"><canvas id="attrChart"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Search Panel -->
+  <div class="panel" id="panel-search">
+    <div class="card">
+      <h2>評価検索</h2>
+      <div class="search-bar">
+        <input type="text" id="searchInput" placeholder="検索キーワードを入力...">
+        <div class="mode-selector">
+          <button class="mode-btn active" data-mode="fts">FTS</button>
+          <button class="mode-btn" data-mode="vector">Vector</button>
+          <button class="mode-btn" data-mode="hybrid">Hybrid</button>
+        </div>
+        <button class="search-btn" id="searchBtn">検索</button>
+      </div>
+      <div class="results" id="searchResults">
+        <div class="empty">キーワードを入力して検索してください</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // --- Tabs ---
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('panel-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+
+    // --- Chart colors ---
+    const COLORS = [
+      '#667eea', '#764ba2', '#f093fb', '#f5576c', '#4facfe',
+      '#00f2fe', '#43e97b', '#fa709a', '#fee140', '#a18cd1'
+    ];
+
+    // --- Shared state ---
+    let allCharacters = [];
+    let currentAttrType = 'color';
+    const lastSidebarKeys = {};
+
+    function renderRankingSidebar(sidebarId, names) {
+      const key = (names || []).join('|');
+      if (key === lastSidebarKeys[sidebarId]) return;
+      lastSidebarKeys[sidebarId] = key;
+      const sidebar = document.getElementById(sidebarId);
+      if (!names || names.length === 0) {
+        sidebar.innerHTML = '';
+        return;
+      }
+      const chars = names.map(n => allCharacters.find(c => c.name === n)).filter(Boolean);
+      sidebar.innerHTML = `
+        <div class="sidebar-chars">
+          ${chars.map(c => `
+            <div class="sidebar-char-card">
+              <img class="sidebar-char-img" src="/characters/${encodeURIComponent(c.name)}.png"
+                   alt="${escapeHtml(c.name)}" onerror="this.style.display='none'">
+              <div class="sidebar-char-name">${escapeHtml(c.name)}</div>
+            </div>
+          `).join('')}
+        </div>`;
+    }
+
+    // --- Character Ranking ---
+    let charChart;
+    async function loadCharRanking() {
+      const container = document.getElementById('charChart').parentElement;
+      container.innerHTML = '<div class="loading">データを読み込み中...</div>';
+      try {
+        const res = await fetch('/api/ranking/characters');
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        container.innerHTML = '<canvas id="charChart"></canvas>';
+        const ctx = document.getElementById('charChart').getContext('2d');
+        if (charChart) charChart.destroy();
+        charChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.map(d => d.name),
+            datasets: [{
+              label: '評価数',
+              data: data.map(d => d.count),
+              backgroundColor: data.map((_, i) => COLORS[i % COLORS.length]),
+              borderRadius: 6,
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            onHover: (_e, elements, chart) => {
+              if (elements.length > 0) {
+                const label = chart.data.labels[elements[0].index];
+                renderRankingSidebar('sidebarChar', [label]);
+              } else {
+                renderRankingSidebar('sidebarChar', []);
+              }
+            },
+            scales: {
+              x: { grid: { display: false } },
+              y: { grid: { display: false } }
+            }
+          }
+        });
+        document.getElementById('charChart').addEventListener('mouseleave', () => renderRankingSidebar('sidebarChar', []));
+      } catch (err) {
+        container.innerHTML = `<div class="empty">読み込みエラー: ${err.message}</div>`;
+      }
+    }
+
+    // --- Attribute Ranking ---
+    let attrChart;
+    async function loadAttrRanking(type) {
+      currentAttrType = type;
+      const container = document.getElementById('attrChart').parentElement;
+      container.innerHTML = '<div class="loading">データを読み込み中...</div>';
+      try {
+        const res = await fetch('/api/ranking/attributes?type=' + type);
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        container.innerHTML = '<canvas id="attrChart"></canvas>';
+        const ctx = document.getElementById('attrChart').getContext('2d');
+        if (attrChart) attrChart.destroy();
+        attrChart = new Chart(ctx, {
+          type: 'bar',
+          data: {
+            labels: data.map(d => d.value),
+            datasets: [{
+              label: '言及数',
+              data: data.map(d => d.count),
+              backgroundColor: data.map((_, i) => COLORS[i % COLORS.length]),
+              borderRadius: 6,
+            }]
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            onHover: (_e, elements, chart) => {
+              if (elements.length > 0) {
+                const label = chart.data.labels[elements[0].index];
+                const matching = allCharacters.filter(c => c[currentAttrType] === label);
+                renderRankingSidebar('sidebarAttr', matching.map(c => c.name));
+              } else {
+                renderRankingSidebar('sidebarAttr', []);
+              }
+            },
+            scales: {
+              x: { grid: { display: false } },
+              y: { grid: { display: false } }
+            }
+          }
+        });
+        document.getElementById('attrChart').addEventListener('mouseleave', () => renderRankingSidebar('sidebarAttr', []));
+      } catch (err) {
+        container.innerHTML = `<div class="empty">読み込みエラー: ${err.message}</div>`;
+      }
+    }
+
+    document.querySelectorAll('.attr-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.attr-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        loadAttrRanking(btn.dataset.attr);
+      });
+    });
+
+    // --- Search ---
+    let currentMode = 'fts';
+    document.querySelectorAll('.mode-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentMode = btn.dataset.mode;
+      });
+    });
+
+    async function doSearch() {
+      const q = document.getElementById('searchInput').value.trim();
+      const resultsDiv = document.getElementById('searchResults');
+      if (!q) {
+        resultsDiv.innerHTML = '<div class="empty">キーワードを入力して検索してください</div>';
+        return;
+      }
+      resultsDiv.innerHTML = '<div class="loading">検索中...</div>';
+
+      try {
+        const res = await fetch(`/api/search?q=${encodeURIComponent(q)}&mode=${currentMode}`);
+        const data = await res.json();
+
+        if (data.error) {
+          resultsDiv.innerHTML = `<div class="empty">エラー: ${data.error}</div>`;
+          return;
+        }
+        if (!data.length) {
+          resultsDiv.innerHTML = '<div class="empty">結果が見つかりませんでした</div>';
+          return;
+        }
+
+        resultsDiv.innerHTML = data.map(r =>
+          `<div class="result-item">
+            <div class="result-content">${escapeHtml(r.content)}</div>
+            ${r.score != null ? `<div class="result-score">スコア: ${Number(r.score).toFixed(4)}</div>` : ''}
+          </div>`
+        ).join('');
+      } catch (err) {
+        resultsDiv.innerHTML = `<div class="empty">エラー: ${err.message}</div>`;
+      }
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', doSearch);
+    document.getElementById('searchInput').addEventListener('keydown', e => {
+      if (e.key === 'Enter') doSearch();
+    });
+
+    function escapeHtml(s) {
+      const d = document.createElement('div');
+      d.textContent = s;
+      return d.innerHTML;
+    }
+
+    // --- Characters list ---
+    async function loadCharacters() {
+      const grid = document.getElementById('charGrid');
+      grid.innerHTML = '<div class="loading">読み込み中...</div>';
+      try {
+        const res = await fetch('/api/characters/stats');
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        allCharacters = data;
+        grid.innerHTML = data.map(c => `
+          <div class="char-card">
+            <div class="char-card-inner">
+              <div class="char-card-front">
+                <img class="char-image" src="/characters/${encodeURIComponent(c.name)}.png" alt="${escapeHtml(c.name)}" loading="lazy"
+                     onerror="this.style.display='none'">
+                <div class="char-info">
+                  <div class="char-name">${escapeHtml(c.name)}</div>
+                  <div class="char-tags">
+                    <span class="char-tag">${escapeHtml(c.color)}</span>
+                    <span class="char-tag">${escapeHtml(c.height)}</span>
+                    <span class="char-tag">${escapeHtml(c.personality)}</span>
+                    <span class="char-tag">${escapeHtml(c.hairstyle)}</span>
+                  </div>
+                </div>
+              </div>
+              <div class="char-card-back">
+                <div class="back-header">${escapeHtml(c.name)} のレビュー数</div>
+                <div class="stats-list">
+                  <div class="stat-row"><span class="stat-label">名前</span><span class="stat-value">${c.stats.name}</span></div>
+                  <div class="stat-row"><span class="stat-label">${escapeHtml(c.color)}</span><span class="stat-value">${c.stats.color}</span></div>
+                  <div class="stat-row"><span class="stat-label">${escapeHtml(c.height)}</span><span class="stat-value">${c.stats.height}</span></div>
+                  <div class="stat-row"><span class="stat-label">${escapeHtml(c.personality)}</span><span class="stat-value">${c.stats.personality}</span></div>
+                  <div class="stat-row"><span class="stat-label">${escapeHtml(c.hairstyle)}</span><span class="stat-value">${c.stats.hairstyle}</span></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        grid.innerHTML = `<div class="empty">読み込みエラー: ${err.message}</div>`;
+      }
+    }
+
+    // --- Init ---
+    loadCharacters();
+    loadCharRanking();
+    loadAttrRanking('color');
+  </script>
+</body>
+</html>
